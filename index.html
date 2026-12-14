@@ -22,7 +22,7 @@
       lastResult = decodedText;
       console.log("QR Scan:", decodedText, decodedResult);
 
-      window.parent.postMessage({ type: "QR_SCAN", text: decodedText }, "*"); // Kirim hasil QR ke halaman Apps Script
+      if (window.opener && !window.opener.closed) window.opener.postMessage({ type: "QR_SCAN", text: decodedText }, "*");
       document.getElementById("status").innerText = "QR Code berhasil dibaca!";
 
       setTimeout(() => { // Izinkan pembacaan QR yang sama setelah 2 detik
