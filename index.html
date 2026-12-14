@@ -11,7 +11,7 @@
     .frame { max-width: 480px; margin: 25px auto; padding: 20px; background: white; border-radius: 12px; box-shadow: 0 4px 15px #ccc; }
     h2 { color: red; font-size: 20px; }
     #qr-reader { width: 100%; max-width: 350px; margin: 20px auto; }
-    #hasil { padding: 12px; margin: 15px 0; background: #eee; border-radius: 6px; overflow-wrap: anywhere; }
+    #hasil { padding: 12px; margin: 15px 0; border-radius: 6px; overflow-wrap: anywhere; }
     .lokasi { font-weight: bold; color: blue; }
   </style>
 </head>
@@ -21,8 +21,7 @@
     <p>Lokasi Yang Harus Divalidasi :</p>
     <div class="lokasi" id="lokasi"></div>
     <div id="qr-reader"></div>
-    <div id="hasil">Menunggu Pemindaian QR Code...</div>
-    <p id="status">Mempersiapkan kamera...</p>
+    <div id="hasil" hidden></div>
   </div>
 
   <script>
@@ -46,6 +45,7 @@
       lastResult = decodedText;
 
       const hasilEl = document.getElementById("hasil");
+      hasilEl.hidden = false;
 
       if (decodedText === lokasi) {
         sedangMemproses = true;
@@ -68,10 +68,7 @@
             decodedText: decodedText
           }, "*");
 
-          document.getElementById("status").textContent = "QR VALID. Kembali ke aplikasi e-Patrol...";
           setTimeout(() => { window.close(); }, 800);
-        } else {
-          document.getElementById("status").textContent = "QR valid, tetapi tab aplikasi tidak terhubung. Silakan kembali ke tab e-Patrol.";
         }
       } else {
         hasilEl.textContent = "QR TIDAK SESUAI: " + decodedText;
@@ -84,12 +81,7 @@
     function onScanFailure(error) {}
 
     function mulaiScanner() {
-      if (!lokasi) {
-        document.getElementById("status").textContent = "Lokasi checkpoint tidak ditemukan!";
-        return;
-      }
-
-      if (html5QrcodeScanner) return;
+      if (!lokasi || html5QrcodeScanner) return;
 
       html5QrcodeScanner = new Html5QrcodeScanner("qr-reader", {
         fps: 15,
@@ -101,7 +93,6 @@
       }, false);
 
       html5QrcodeScanner.render(onScanSuccess, onScanFailure);
-      document.getElementById("status").textContent = "Scanner siap. Aktifkan kamera untuk mulai scan QR Code.";
     }
 
     window.addEventListener("load", function() {
