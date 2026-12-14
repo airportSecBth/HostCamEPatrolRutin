@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body { margin: 0; padding: 10px; font-family: Arial, sans-serif; background: #fff; }
+    #qr-reader { width: 100%; max-width: 500px; margin: auto; }
+    #status { text-align: center; color: #555; font-size: 13px; padding: 10px; }
+  </style>
+</head>
+<body>
+  <div id="qr-reader"></div>
+  <div id="status">Menyiapkan kamera...</div>
+
+  <script>
+    let lastResult = "", scanner = null;
+
+    function onScanSuccess(decodedText, decodedResult) {
+      if (decodedText === lastResult) return;
+      lastResult = decodedText;
+      console.log("QR Scan:", decodedText, decodedResult);
+
+      window.parent.postMessage({ type: "QR_SCAN", text: decodedText }, "*"); // Kirim hasil QR ke halaman Apps Script
+      document.getElementById("status").innerText = "QR Code berhasil dibaca!";
+
+      setTimeout(() => { // Izinkan pembacaan QR yang sama setelah 2 detik
+        lastResult = "";
+        document.getElementById("status").innerText = "Scanner aktif. Silakan scan QR berikutnya.";
+      }, 2000);
+    }
+
+    function onScanFailure(error) {}
+
+    window.addEventListener("load", () => {
+      try {
+        scanner = new Html5QrcodeScanner("qr-reader", {
+          fps: 10, qrbox: 200, rememberLastUsedCamera: true,
+          showTorchButtonIfSupported: true, showZoomSliderIfSupported: true,
+          supportedScanTypes: [Html5QrcodeScanType.SCAN_TYPE_CAMERA]
+        }, false);
+        scanner.render(onScanSuccess, onScanFailure);
+        document.getElementById("status").innerText = "Silakan izinkan akses kamera.";
+      } catch (err) {
+        document.getElementById("status").innerText = "Gagal menjalankan scanner: " + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
