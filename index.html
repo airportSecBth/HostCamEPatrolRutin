@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -12,19 +13,20 @@
     h2 { color: red; font-size: 20px; }
     #qr-reader { width: 100%; max-width: 350px; margin: 20px auto; }
     button { padding: 14px 20px; border: none; border-radius: 25px; background: #a9f011; font-weight: bold; cursor: pointer; margin: 10px; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     #hasil { padding: 12px; margin: 15px 0; background: #eee; border-radius: 6px; overflow-wrap: anywhere; }
     .lokasi { font-weight: bold; color: blue; }
   </style>
 </head>
 <body>
   <div class="frame">
-    <h2>Scan QR Code Checkpoint e-Patrol</h2>
-    <p>Lokasi yang harus divalidasi:</p>
+    <h2>Scan QR Code Check Point e-Patrol</h2>
+    <p>Lokasi Yang Harus Divalidasi :</p>
     <div class="lokasi" id="lokasi"></div>
     <div id="qr-reader"></div>
-    <div id="hasil">Menunggu pemindaian QR Code...</div>
+    <div id="hasil">Menunggu Pemindaian QR Code...</div>
     <button id="btnKamera" onclick="mulaiScanner()">AKTIFKAN KAMERA</button>
-    <p id="status"></p>
+    <p id="status">Mempersiapkan kamera...</p>
   </div>
 
   <script>
@@ -32,7 +34,9 @@
     const lokasi = params.get("lokasi");
     document.getElementById("lokasi").textContent = lokasi || "Lokasi tidak tersedia";
 
-    let scanner = null, sedangMemproses = false;
+    let scanner = null;
+    let sedangMemproses = false;
+    let scannerSedangDimulai = false;
 
     async function mulaiScanner() {
       if (!lokasi) {
@@ -40,10 +44,17 @@
         return;
       }
 
-      document.getElementById("btnKamera").disabled = true;
+      if (scannerSedangDimulai || scanner) return;
+
+      scannerSedangDimulai = true;
+
+      const tombol = document.getElementById("btnKamera");
+      tombol.disabled = true;
+      tombol.textContent = "MEMBUKA KAMERA...";
 
       try {
         scanner = new Html5Qrcode("qr-reader");
+
         await scanner.start(
           { facingMode: "environment" },
           { fps: 15, qrbox: 220 },
@@ -52,23 +63,32 @@
 
             if (decodedText === lokasi) {
               sedangMemproses = true;
+
               document.getElementById("hasil").textContent = "QR VALID: " + decodedText;
               document.getElementById("hasil").style.background = "#0ced13";
-              
+              document.getElementById("hasil").style.color = "black";
+
               await scanner.stop();
+
               if (window.opener && !window.opener.closed) {
                 window.opener.postMessage({
                   type: "QR_VALID",
                   lokasi: lokasi,
                   decodedText: decodedText
                 }, "*");
-                document.getElementById("status").textContent = "QR VALID. Kembali ke aplikasi e-Patrol...";
+
+                document.getElementById("status").textContent =
+                  "QR VALID. Kembali ke aplikasi e-Patrol...";
+
                 setTimeout(() => {
                   window.close();
                 }, 500);
+
               } else {
-                document.getElementById("status").textContent = "QR valid, tetapi tab aplikasi tidak terhubung. Silakan kembali ke tab e-Patrol.";
+                document.getElementById("status").textContent =
+                  "QR valid, tetapi tab aplikasi tidak terhubung. Silakan kembali ke tab e-Patrol.";
               }
+
             } else {
               document.getElementById("hasil").textContent = "QR TIDAK SESUAI: " + decodedText;
               document.getElementById("hasil").style.background = "red";
@@ -76,11 +96,26 @@
             }
           }
         );
+
+        tombol.textContent = "KAMERA AKTIF";
+        document.getElementById("status").textContent = "Kamera berhasil diaktifkan. Silakan scan QR Code.";
+
       } catch (error) {
-        document.getElementById("status").textContent = "Kamera gagal dibuka: " + error;
-        document.getElementById("btnKamera").disabled = false;
+        scanner = null;
+        scannerSedangDimulai = false;
+
+        tombol.disabled = false;
+        tombol.textContent = "AKTIFKAN KAMERA";
+
+        document.getElementById("status").textContent =
+          "Kamera belum dapat dibuka otomatis. Silakan tekan tombol AKTIFKAN KAMERA. " + error;
       }
     }
+
+    // Mencoba mengaktifkan kamera otomatis saat halaman dibuka
+    window.addEventListener("load", function() {
+      mulaiScanner();
+    });
   </script>
 </body>
 </html>
