@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -12,20 +11,17 @@
     .frame { max-width: 480px; margin: 25px auto; padding: 20px; background: white; border-radius: 12px; box-shadow: 0 4px 15px #ccc; }
     h2 { color: red; font-size: 20px; }
     #qr-reader { width: 100%; max-width: 350px; margin: 20px auto; }
-    button { padding: 14px 20px; border: none; border-radius: 25px; background: #a9f011; font-weight: bold; cursor: pointer; margin: 10px; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
     #hasil { padding: 12px; margin: 15px 0; background: #eee; border-radius: 6px; overflow-wrap: anywhere; }
     .lokasi { font-weight: bold; color: blue; }
   </style>
 </head>
 <body>
   <div class="frame">
-    <h2>Scan QR Code Pada Check Point</h2>
+    <h2>Scan QR Code Pada Check Point </h2>
     <p>Lokasi Yang Harus Divalidasi :</p>
     <div class="lokasi" id="lokasi"></div>
     <div id="qr-reader"></div>
     <div id="hasil">Menunggu Pemindaian QR Code...</div>
-    <button id="btnKamera" onclick="mulaiScanner()">AKTIFKAN KAMERA</button>
     <p id="status">Mempersiapkan kamera...</p>
   </div>
 
@@ -34,85 +30,80 @@
     const lokasi = params.get("lokasi");
     document.getElementById("lokasi").textContent = lokasi || "Lokasi tidak tersedia";
 
-    let scanner = null;
-    let sedangMemproses = false;
-    let scannerSedangDimulai = false;
+    let html5QrcodeScanner = null, lastResult = null, sedangMemproses = false;
 
-    async function mulaiScanner() {
-      if (!lokasi) {
-        alert("Lokasi checkpoint tidak ditemukan!");
-        return;
-      }
+    const soundAccept = new Audio("https://raw.githack.com/airportSecBth/HostingAudio/main/soundAccept.mp3");
+    const soundError = new Audio("https://raw.githack.com/airportSecBth/HostingAudio/main/soundError.mp3");
 
-      if (scannerSedangDimulai || scanner) return;
+    function putarSound(audio) {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.play().catch(error => console.warn("Suara tidak dapat diputar:", error));
+    }
 
-      scannerSedangDimulai = true;
+    async function onScanSuccess(decodedText, decodedResult) {
+      if (sedangMemproses || decodedText === lastResult) return;
+      lastResult = decodedText;
 
-      const tombol = document.getElementById("btnKamera");
-      tombol.disabled = true;
-      tombol.textContent = "MEMBUKA KAMERA...";
+      const hasilEl = document.getElementById("hasil");
 
-      try {
-        scanner = new Html5Qrcode("qr-reader");
+      if (decodedText === lokasi) {
+        sedangMemproses = true;
+        hasilEl.textContent = "QR VALID: " + decodedText;
+        hasilEl.style.background = "#0ced13";
+        hasilEl.style.color = "black";
 
-        await scanner.start(
-          { facingMode: "environment" },
-          { fps: 15, qrbox: 220 },
-          async function(decodedText) {
-            if (sedangMemproses) return;
+        putarSound(soundAccept);
 
-            if (decodedText === lokasi) {
-              sedangMemproses = true;
+        try {
+          await html5QrcodeScanner.clear();
+        } catch (error) {
+          console.warn("Scanner gagal dihentikan:", error);
+        }
 
-              document.getElementById("hasil").textContent = "QR VALID: " + decodedText;
-              document.getElementById("hasil").style.background = "#0ced13";
-              document.getElementById("hasil").style.color = "black";
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage({
+            type: "QR_VALID",
+            lokasi: lokasi,
+            decodedText: decodedText
+          }, "*");
 
-              await scanner.stop();
-
-              if (window.opener && !window.opener.closed) {
-                window.opener.postMessage({
-                  type: "QR_VALID",
-                  lokasi: lokasi,
-                  decodedText: decodedText
-                }, "*");
-
-                document.getElementById("status").textContent =
-                  "QR VALID. Kembali ke aplikasi e-Patrol...";
-
-                setTimeout(() => {
-                  window.close();
-                }, 500);
-
-              } else {
-                document.getElementById("status").textContent =
-                  "QR valid, tetapi tab aplikasi tidak terhubung. Silakan kembali ke tab e-Patrol.";
-              }
-
-            } else {
-              document.getElementById("hasil").textContent = "QR TIDAK SESUAI: " + decodedText;
-              document.getElementById("hasil").style.background = "red";
-              document.getElementById("hasil").style.color = "white";
-            }
-          }
-        );
-
-        tombol.textContent = "KAMERA AKTIF";
-        document.getElementById("status").textContent = "Kamera berhasil diaktifkan. Silakan scan QR Code.";
-
-      } catch (error) {
-        scanner = null;
-        scannerSedangDimulai = false;
-
-        tombol.disabled = false;
-        tombol.textContent = "AKTIFKAN KAMERA";
-
-        document.getElementById("status").textContent =
-          "Kamera belum dapat dibuka otomatis. Silakan tekan tombol AKTIFKAN KAMERA. " + error;
+          document.getElementById("status").textContent = "QR VALID. Kembali ke aplikasi e-Patrol...";
+          setTimeout(() => { window.close(); }, 800);
+        } else {
+          document.getElementById("status").textContent = "QR valid, tetapi tab aplikasi tidak terhubung. Silakan kembali ke tab e-Patrol.";
+        }
+      } else {
+        hasilEl.textContent = "QR TIDAK SESUAI: " + decodedText;
+        hasilEl.style.background = "red";
+        hasilEl.style.color = "white";
+        putarSound(soundError);
       }
     }
 
-    // Mencoba mengaktifkan kamera otomatis saat halaman dibuka
+    function onScanFailure(error) {}
+
+    function mulaiScanner() {
+      if (!lokasi) {
+        document.getElementById("status").textContent = "Lokasi checkpoint tidak ditemukan!";
+        return;
+      }
+
+      if (html5QrcodeScanner) return;
+
+      html5QrcodeScanner = new Html5QrcodeScanner("qr-reader", {
+        fps: 15,
+        qrbox: 100,
+        rememberLastUsedCamera: true,
+        showTorchButtonIfSupported: true,
+        showZoomSliderIfSupported: true,
+        supportedScanTypes: [Html5QrcodeScanType.SCAN_TYPE_CAMERA]
+      }, false);
+
+      html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+      document.getElementById("status").textContent = "Scanner siap. Aktifkan kamera untuk mulai scan QR Code.";
+    }
+
     window.addEventListener("load", function() {
       mulaiScanner();
     });
