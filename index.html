@@ -1,59 +1,97 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Host Camera Scanner</title>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <title>Host Camera - Airport Security</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.9/html5-qrcode.min.js"></script>
   <style>
-    body { margin: 0; padding: 10px; font-family: Arial, sans-serif; text-align: center; }
-    #qr-reader { width: 100%; max-width: 400px; margin: auto; }
-    #status { padding: 10px; color: #555; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px; min-height: 100vh; font-family: Arial, sans-serif; background: #f3f5f7; color: #222; text-align: center; }
+    .container { width: 100%; max-width: 480px; margin: 20px auto; padding: 22px; background: white; border-radius: 14px; box-shadow: 0 3px 15px rgba(0,0,0,.10); }
+    h2 { margin-top: 0; color: #c62828; font-size: 21px; }
+    #status { padding: 12px; margin: 15px 0; border-radius: 8px; background: #fff3cd; color: #856404; font-size: 14px; line-height: 1.5; }
+    #qr-reader { width: 100%; margin: 15px auto; }
+    #hasil { margin-top: 15px; padding: 12px; background: #eee; border-radius: 8px; overflow-wrap: anywhere; font-weight: bold; min-height: 42px; }
+    .footer { margin-top: 20px; font-size: 12px; color: #888; }
   </style>
 </head>
 <body>
-  <h3>QR Code Scanner</h3>
-  <div id="qr-reader"></div>
-  <div id="status">Menunggu otorisasi dari aplikasi...</div>
+  <div class="container">
+    <h2>SCAN QR CODE</h2>
+    <div id="status">Menunggu otorisasi dari aplikasi...</div>
+    <div id="qr-reader"></div>
+    <div id="hasil">Belum ada QR yang dipindai.</div>
+    <div class="footer">Airport Security - Camera Host</div>
+  </div>
 
   <script>
-    let scanner = null, authToken = null, scannerStarted = false, lastResult = "";
+    let scannerToken = null, html5QrcodeScanner = null, scannerAktif = false, lastSentText = null;
     const statusEl = document.getElementById("status");
+    const hasilEl = document.getElementById("hasil");
 
-    window.addEventListener("message", event => { // Menerima token dari Apps Script yang membuka halaman ini
-      if (!window.opener || event.source !== window.opener) return;
-      if (!event.data || event.data.type !== "SCANNER_AUTH" || !event.data.token) return;
-
-      authToken = event.data.token;
-      if (!scannerStarted) startScanner();
-    });
-
-    function startScanner() {
-      if (scannerStarted || !authToken) return;
-      scannerStarted = true;
-      statusEl.innerText = "Mengaktifkan kamera...";
-
-      scanner = new Html5QrcodeScanner("qr-reader", {
-        fps: 15, qrbox: 100, rememberLastUsedCamera: true,
-        showTorchButtonIfSupported: true, showZoomSliderIfSupported: true,
-        supportedScanTypes: [Html5QrcodeScanType.SCAN_TYPE_CAMERA]
-      });
-      scanner.render(onScanSuccess, () => {});
+    function originAppsScript(origin) { // Memeriksa apakah pesan berasal dari domain Google Apps Script
+      try {
+        const hostname = new URL(origin).hostname;
+        return (
+          hostname === "script.google.com" ||
+          hostname === "script.googleusercontent.com" ||
+          hostname.endsWith(".script.googleusercontent.com")
+        );
+      } catch (e) {
+        return false;
+      }
     }
 
-    function onScanSuccess(decodedText) {
-      if (!authToken || decodedText === lastResult) return;
-      lastResult = decodedText;
+    window.addEventListener("message", event => { // Menerima otorisasi dari Apps Script
+      if (event.source !== window.opener || !originAppsScript(event.origin)) return;
+      if (!event.data || event.data.type !== "AUTH_SCANNER") return;
+      if (typeof event.data.token !== "string" || !event.data.token.trim()) return;
 
-      if (window.opener && !window.opener.closed) {
-        window.opener.postMessage({ type: "QR_SCAN", text: decodedText, token: authToken }, "*");
-        statusEl.innerText = "QR berhasil dikirim ke aplikasi.";
+      scannerToken = event.data.token;
+      mulaiKamera();
+    });
+
+    function mulaiKamera() { // Mengaktifkan kamera setelah menerima token
+      if (scannerAktif || !scannerToken) return;
+
+      if (typeof Html5QrcodeScanner === "undefined") {
+        statusEl.textContent = "Library scanner gagal dimuat. Silakan muat ulang halaman.";
+        return;
       }
 
-      setTimeout(() => {
-        lastResult = "";
-        statusEl.innerText = "Scanner aktif.";
-      }, 1500);
+      scannerAktif = true;
+      statusEl.textContent = "Otorisasi berhasil. Mengaktifkan kamera...";
+
+      html5QrcodeScanner = new Html5QrcodeScanner("qr-reader", {
+        fps: 15, qrbox: 200, rememberLastUsedCamera: true,
+        showTorchButtonIfSupported: true, showZoomSliderIfSupported: true,
+        supportedScanTypes: [Html5QrcodeScanType.SCAN_TYPE_CAMERA]
+      }, false);
+
+      html5QrcodeScanner.render(onScanSuccess, () => {});
+    }
+
+    function onScanSuccess(decodedText) { // Ketika QR berhasil terbaca
+      if (!scannerToken || decodedText === lastSentText) return;
+      lastSentText = decodedText;
+
+      hasilEl.textContent = `QR Terbaca: ${decodedText}`;
+      statusEl.textContent = "QR berhasil dibaca. Mengirim hasil ke aplikasi...";
+
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage({ type: "QR_RESULT", token: scannerToken, result: decodedText }, "*");
+      } else {
+        statusEl.textContent = "Koneksi ke aplikasi utama terputus.";
+      }
+
+      setTimeout(() => { // Izinkan QR yang sama dipindai ulang setelah 2 detik
+        lastSentText = null;
+      }, 2000);
+    }
+
+    if (!window.opener) { // Jika halaman dibuka langsung tanpa Apps Script
+      statusEl.textContent = "Menunggu aplikasi utama. Kamera belum diaktifkan.";
     }
   </script>
 </body>
