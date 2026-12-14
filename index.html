@@ -54,18 +54,21 @@
               sedangMemproses = true;
               document.getElementById("hasil").textContent = "QR VALID: " + decodedText;
               document.getElementById("hasil").style.background = "#0ced13";
-
+              
               await scanner.stop();
-
               if (window.opener && !window.opener.closed) {
                 window.opener.postMessage({
                   type: "QR_VALID",
                   lokasi: lokasi,
                   decodedText: decodedText
                 }, "*");
+                document.getElementById("status").textContent = "QR VALID. Kembali ke aplikasi e-Patrol...";
+                setTimeout(() => {
+                  window.close();
+                }, 500);
+              } else {
+                document.getElementById("status").textContent = "QR valid, tetapi tab aplikasi tidak terhubung. Silakan kembali ke tab e-Patrol.";
               }
-
-              document.getElementById("status").textContent = "QR BERHASIL DIVALIDASI. Silakan kembali ke aplikasi e-Patrol.";
             } else {
               document.getElementById("hasil").textContent = "QR TIDAK SESUAI: " + decodedText;
               document.getElementById("hasil").style.background = "red";
