@@ -29,7 +29,11 @@
     const lokasi = params.get("lokasi");
     document.getElementById("lokasi").textContent = lokasi || "Lokasi tidak tersedia";
 
-    let html5QrcodeScanner = null, lastResult = null, sedangMemproses = false;
+    let html5QrcodeScanner = null;
+    let lastResult = null;
+    let lastScanTime = 0;
+    let sedangMemproses = false;
+    const COOLDOWN_MS = 2000;
 
     const soundAccept = new Audio("https://raw.githack.com/airportSecBth/HostingAudio/main/soundAccept.mp3");
     const soundError = new Audio("https://raw.githack.com/airportSecBth/HostingAudio/main/soundError.mp3");
@@ -41,8 +45,15 @@
     }
 
     async function onScanSuccess(decodedText, decodedResult) {
-      if (sedangMemproses || decodedText === lastResult) return;
+      const sekarang = Date.now();
+      if (sedangMemproses) return;
+
+      if (decodedText === lastResult && (sekarang - lastScanTime) < COOLDOWN_MS) {
+        return;
+      }
+
       lastResult = decodedText;
+      lastScanTime = sekarang;
 
       const hasilEl = document.getElementById("hasil");
       hasilEl.hidden = false;
@@ -71,7 +82,7 @@
           setTimeout(() => { window.close(); }, 800);
         }
       } else {
-        hasilEl.textContent = "QR TIDAK SESUAI: " + decodedText;
+        hasilEl.textContent = "QR Tidak Sesuai : " + decodedText;
         hasilEl.style.background = "red";
         hasilEl.style.color = "white";
         putarSound(soundError);
